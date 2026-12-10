@@ -1,0 +1,147 @@
+.distributions-page { font-size: 1rem; }
+.distribution-page-heading { align-items: center; }
+.distribution-page-heading .btn { flex: none; }
+.distribution-topline, .distribution-section-heading, .distribution-card-heading, .distribution-card-footer {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px 18px;
+}
+.distribution-topline { border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.distribution-topline > span { font-size: .875rem; padding: .55rem 0; }
+.distribution-switch { display: flex; gap: 8px; }
+.distribution-switch button {
+  min-height: 43px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent;
+  background: transparent; color: var(--muted); font-weight: 650;
+}
+.distribution-switch button:hover { color: var(--accent); }
+.distribution-switch button[aria-pressed="true"] { border-bottom-color: var(--accent); color: var(--accent); }
+.distribution-controls, .distribution-assignment-controls {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 14px 22px; margin: 18px 0;
+}
+.distribution-controls > label, .distribution-assignment-controls > label { margin-bottom: 0; }
+.distribution-course-select { width: min(100%, 320px); }
+.distribution-assignment-controls > label:first-child { flex: 1 1 240px; }
+.distribution-assignment-controls > label:nth-child(2) { flex: 1 1 210px; }
+.distribution-check { display: flex; align-items: center; gap: .55rem; min-height: 40px; font-size: .875rem; }
+.distribution-check input { width: 17px; height: 17px; margin: 0; }
+.distribution-preferences { position: relative; min-height: 40px; padding: 8px 0; font-size: .875rem; }
+.distribution-preferences[open] .distribution-check {
+  position: absolute; z-index: 4; width: max-content; max-width: min(300px, 85vw); right: 0;
+  padding: .65rem .8rem; background: var(--bg); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 8px;
+}
+.distributions-page summary { cursor: pointer; font-weight: 650; color: var(--accent); }
+.distribution-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .9fr); align-items: center; gap: 16px 28px;
+  padding: clamp(22px, 4vw, 38px); border-top: 3px solid var(--accent);
+  background: linear-gradient(115deg, var(--card) 52%, var(--accent-soft));
+}
+.distribution-hero h2, .distribution-hero-empty h2 { font-size: 1.125rem; margin-bottom: .5rem; }
+.distribution-hero-number { display: block; color: var(--accent); font-size: clamp(2.45rem, 6vw, 4.15rem); line-height: 1.08; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.distribution-hero-range { margin: .35rem 0 .2rem; font-weight: 650; }
+.distribution-hero-metrics, .distribution-points {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: .65rem 1rem; margin: .8rem 0;
+}
+.distribution-hero-metrics { border-top: 1px solid var(--border); padding-top: .75rem; }
+.distribution-hero-metrics dt, .distribution-points dt, .distribution-course-facts small { color: var(--muted); font-size: .875rem; }
+.distribution-hero-metrics dd, .distribution-points dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.distribution-bell { margin: 0; min-width: 0; }
+.distribution-bell svg { display: block; width: 100%; max-height: 190px; }
+.distribution-bell figcaption { text-align: center; margin-top: 4px; color: var(--muted); font-size: .875rem; }
+.distribution-section-heading { flex-wrap: wrap; margin: 27px 0 12px; }
+.distribution-section-heading h2, .distribution-section-heading p, .distribution-card-heading h3, .distribution-card-heading p, .distribution-hero-empty p { margin: 0; }
+.distribution-card-heading h3 { overflow-wrap: anywhere; }
+.distribution-card-heading p { margin-top: 4px; }
+.distribution-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.distribution-course-grid, .distribution-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.distribution-single-course { grid-template-columns: minmax(0, 1fr); }
+.distribution-course-card { display: flex; flex-direction: column; gap: 14px; }
+.distribution-course-panel { margin-block: 18px; }
+.distribution-course-panel > .distribution-course-facts { margin: 14px 0; }
+.distribution-course-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(91px, 1fr)); gap: .6rem 1rem; padding: 10px 0; }
+.distribution-course-facts > div { display: grid; align-content: start; justify-items: start; gap: .2rem; }
+.distribution-course-facts strong { font-size: 1.14rem; font-variant-numeric: tabular-nums; }
+.distribution-badge {
+  display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 9px; width: fit-content; flex: none;
+  font-size: .875rem; font-weight: 650; white-space: nowrap; color: var(--accent); background: var(--accent-soft);
+}
+.distribution-badge.strong { color: var(--up); background: color-mix(in srgb, var(--up) 12%, var(--card)); }
+.distribution-coverage { display: grid; gap: 3px; color: var(--muted); font-size: .875rem; }
+.distribution-coverage strong { color: var(--text); }
+.distribution-slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 2px 0 0; }
+.distribution-slider input[type="range"] { grid-column: 1 / -1; padding: 0; min-height: 32px; border: 0; accent-color: var(--accent); }
+.distribution-slider output { font-variant-numeric: tabular-nums; }
+.distribution-card-footer { border-top: 1px solid var(--border); margin-top: auto; padding-top: 10px; flex-wrap: wrap; font-size: .875rem; }
+.distribution-card-footer .btn { min-height: 32px; padding: 4px 8px; }
+.distribution-table-scroll { overflow-x: auto; }
+.distribution-group-table { min-width: 470px; }
+.distribution-group-table th[scope="row"] { font-weight: 600; text-align: left; font-size: .9rem; }
+.distribution-group-table th small { font-weight: 400; }
+.distribution-course-breakdown > .distribution-table-scroll { margin-top: 10px; }
+.distribution-history { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 15px; }
+.distribution-history p { margin-bottom: 0; }
+.distribution-legend { display: flex; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: .875rem; }
+.distribution-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.distribution-inline-message {
+  display: flex; justify-content: space-between; align-items: start; gap: 12px; margin: 10px 0 16px; padding: 12px 15px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-soft); font-size: .875rem;
+}
+.distribution-inline-message ul { margin-block: .2rem 0; padding-inline-start: 1.35rem; }
+.distribution-highlights > div, .distribution-excluded-list > div { display: flex; justify-content: space-between; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.distribution-highlights > div > div { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.distribution-highlights small, .distribution-assignment-name small { color: var(--muted); font-size: .8125rem; font-weight: 400; }
+.distribution-highlights .muted, .distribution-assignment-row > .muted { font-size: .875rem; }
+.distribution-excluded, .distribution-method { margin-top: 18px; }
+.distribution-method { padding: 14px 17px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.distribution-method p { margin: .75rem 0 0; }
+.distribution-histogram-card h3 { margin-bottom: .25rem; }
+.distribution-histogram-card p { margin-bottom: .4rem; font-size: .875rem; }
+.distribution-histogram {
+  --bar-background: color-mix(in srgb, var(--accent) 45%, var(--card));
+  display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: clamp(2px, 1vw, 12px);
+}
+.distribution-histogram button { display: grid; grid-template-rows: 98px auto; min-width: 0; padding: 0; background: transparent; border: 0; color: var(--text); }
+.distribution-histogram button:disabled { opacity: .65; cursor: default; }
+.distribution-histogram button:not(:disabled):hover, .distribution-histogram button[aria-pressed="true"] { --bar-background: var(--accent); }
+.distribution-bar-space { display: flex; align-items: end; padding: 15px 5px 0; background: repeating-linear-gradient(to top, var(--border) 0 1px, transparent 1px 21px); border-bottom: 1px solid var(--border); }
+.distribution-bar { position: relative; display: block; width: 100%; height: var(--bar-height); border-radius: 5px 5px 0 0; background: var(--bar-background); }
+.distribution-bar b { position: absolute; inset: auto 0 calc(100% + 1px); font-size: .875rem; }
+.distribution-bin-label { padding-top: 3px; font-size: clamp(.68rem, 1.8vw, .875rem); white-space: nowrap; }
+.distribution-histogram-card .distribution-histogram-unit { margin: 8px 0 0; color: var(--muted); text-align: center; }
+.distribution-assignment-list { padding: 0; overflow: hidden; }
+.distribution-assignment + .distribution-assignment { border-top: 1px solid var(--border); }
+.distribution-assignment-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, .8fr) auto; gap: 6px 16px; align-items: center;
+  width: 100%; padding: 13px 18px; background: transparent; border: 0; text-align: left; color: var(--text);
+}
+.distribution-assignment-row:hover, .distribution-assignment-row[aria-expanded="true"] { background: var(--bg-soft); }
+.distribution-assignment-row:focus-visible { outline-offset: -3px; }
+.distribution-assignment-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.distribution-score-details { padding: 10px 18px 17px; }
+.distribution-boxplot { position: relative; height: 36px; margin: 12px 8px 8px; background: var(--bg-soft); border-radius: 8px; }
+.distribution-boxplot i { position: absolute; display: block; }
+.distribution-whisker { left: var(--from); width: calc(var(--to) - var(--from)); height: 2px; top: 17px; background: var(--muted); }
+.distribution-box { left: var(--from); width: max(2px, calc(var(--to) - var(--from))); height: 20px; top: 8px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 3px; }
+.distribution-median { left: var(--point); height: 20px; top: 8px; width: 2px; background: var(--muted); }
+.distribution-your-score { left: var(--point); transform: translateX(-50%); top: 13px; width: 10px; height: 10px; border-radius: 50%; background: var(--up); }
+.distribution-score-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; }
+.distribution-score-form label { width: 9rem; margin: 0; }
+.distribution-preview-result { font-size: .875rem; color: var(--accent); }
+.distribution-pagination, .distribution-dashboard-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.distribution-pagination { justify-content: center; margin-top: 12px; }
+.distribution-dashboard-badges { padding-top: 4px; }
+.distribution-dashboard-badges .course-missing { margin: 0; }
+@media (max-width: 960px) {
+  .distribution-course-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .distribution-hero, .distribution-two-col { grid-template-columns: minmax(0, 1fr); }
+  .distribution-bell { max-width: 440px; width: 100%; justify-self: center; }
+}
+@media (max-width: 550px) {
+  .distribution-page-heading, .distribution-card-heading { justify-content: flex-start; align-items: flex-start; flex-wrap: wrap; }
+  .distribution-card-heading > div { flex: 1 1 165px; }
+  .distribution-preferences[open] .distribution-check { position: static; }
+  .distribution-assignment-row { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 12px; }
+  .distribution-assignment-row > .muted { grid-column: 1; grid-row: 2; }
+  .distribution-assignment-row > .distribution-badge { grid-column: 2; grid-row: 1 / 3; }
+  .distribution-score-details { padding-inline: 12px; }
+  .distribution-inline-message { flex-wrap: wrap; }
+}

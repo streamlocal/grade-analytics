@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../services/supabaseClient';
 import type { Assignment, ActivityEvent, Course, CourseSnapshot, SyncRun } from '../models/types';
-import { ANNOUNCEMENT_WEEK_MS, activityTime, visibleActivity } from '../utils/activity';
+import { ANNOUNCEMENT_WEEK_MS, groupActivity, visibleActivity } from '../utils/activity';
 import { useBeta } from '../beta';
 import { useAuth } from './AuthContext';
 import { readOffline, writeOffline } from '../utils/offline';
@@ -170,11 +170,18 @@ export function useActivity() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [marking, setMarking] = useState(false);
+  const markingRef = useRef(false);
   const hasLoaded = useRef(false);
+  const duplicateIds = useRef(new Map<string, string[]>());
   useEffect(() => {
     const reload = () => setTick((value) => value + 1);
     window.addEventListener('ga-sync-complete', reload);
-    return () => window.removeEventListener('ga-sync-complete', reload);
+    window.addEventListener('ga-activity-change', reload);
+    return () => {
+      window.removeEventListener('ga-sync-complete', reload);
+      window.removeEventListener('ga-activity-change', reload);
+    };
   }, []);
   useEffect(() => {
     let cancelled = false;
@@ -189,7 +196,8 @@ export function useActivity() {
       const pageSize = 500;
       for (let offset = 0; ; offset += pageSize) {
         const { data, error: queryError } = await supabase.from('activity_events').select('*')
-          .gte('created_at', cutoff).order('created_at', { ascending: false })
+          .gte('created_at', cutoff).neq('type', 'ASSIGNMENT_REMOVED')
+          .order('created_at', { ascending: false }).order('id', { ascending: false })
           .range(offset, offset + pageSize - 1);
         if (cancelled) return;
         if (queryError) {
@@ -200,8 +208,9 @@ export function useActivity() {
         all.push(...((data ?? []) as ActivityEvent[]));
         if (!data || data.length < pageSize) break;
       }
-      all.sort((a, b) => activityTime(b) - activityTime(a) || b.created_at.localeCompare(a.created_at));
-      setEvents(all.filter((event) => visibleActivity(event, now)));
+      const groups = groupActivity(all);
+      duplicateIds.current = new Map(groups.map(({ event, ids }) => [event.id, ids]));
+      setEvents(groups.map(({ event }) => event).filter((event) => visibleActivity(event, now)));
       hasLoaded.current = true;
       setError(null);
       setLoading(false);
@@ -210,20 +219,34 @@ export function useActivity() {
     return () => { cancelled = true; };
   }, [tick]);
 
-  async function markSeen(event: ActivityEvent) {
-    setEvents((current) => current.filter((item) => item.id !== event.id));
-    const { data, error: updateError } = await supabase.from('activity_events')
-      .update({ new_value: { ...event.new_value, acknowledged_at: new Date().toISOString() } })
-      .eq('id', event.id).select('id').single();
-    if (updateError || !data) {
-      setError('Could not mark that item as seen. Please try again.');
-      setEvents((current) => [...current, event].sort((a, b) => activityTime(b) - activityTime(a)));
-    } else window.dispatchEvent(new Event('ga-activity-change'));
+  async function markSeen(items: ActivityEvent[]) {
+    if (markingRef.current || !items.length) return;
+    markingRef.current = true;
+    setMarking(true);
+    setError(null);
+    const ids = [...new Set(items.flatMap((item) => duplicateIds.current.get(item.id) ?? [item.id]))];
+    try {
+      await updateActivitySeen(ids, true);
+      const hidden = new Set(items.map((item) => item.id));
+      setEvents((current) => current.filter((item) => !hidden.has(item.id)));
+      window.dispatchEvent(new Event('ga-activity-change'));
+    } catch {
+      setError('Could not mark activity as seen. Please try again.');
+    } finally {
+      markingRef.current = false;
+      setMarking(false);
+    }
   }
 
-  return { events, loading, error, markSeen, reload: () => setTick((value) => value + 1) };
+  return { events, loading, error, marking, markSeen, reload: () => setTick((value) => value + 1) };
 }
 
+export async function updateActivitySeen(ids: string[], seen: boolean) {
+  for (let offset = 0; offset < ids.length; offset += 1000) {
+    const { error } = await supabase.rpc('set_activity_seen', { p_event_ids: ids.slice(offset, offset + 1000), p_seen: seen });
+    if (error) throw error;
+  }
+}
 export function useLastSync() {
   const [run, setRun] = useState<SyncRun | null>(null);
   const [tick, setTick] = useState(0);

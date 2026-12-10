@@ -1,8 +1,10 @@
+import FileDownloads from '../components/FileDownloads';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { supabase } from '../services/supabaseClient';
 import { useAuth } from '../hooks/AuthContext';
+import { readCanvasExpiration, saveCanvasExpiration } from '../hooks/useCanvasToken';
 import { Card, SyncHelp } from '../components/ui';
 import { fmtDateTime } from '../utils/format';
 import type { Appearance } from '../App';
@@ -12,6 +14,7 @@ import { betaFeatures, parseBetaFlags, type BetaFlags } from '../beta';
 import { useBeta } from '../beta';
 import { useBetaStore } from '../hooks/useBetaStore';
 import { clearOffline } from '../utils/offline';
+import { useDistributionPreferences } from '../distributions/useDistributions';
 
 interface ConnStatus {
   connected: boolean;
@@ -30,17 +33,20 @@ const appearances: { id: Appearance; name: string; description: string }[] = [
 const courseLevels: CourseLevel[] = ['Regular', 'Honors', 'AP', 'Free'];
 type SettingsCourse = { id: string; lms_course_id: string; name: string; tracked: boolean; level: CourseLevel };
 
-export default function Settings({ onNeedsSetup, appearance, onAppearanceChange, appearanceError, onAdminVerified }: {
+export default function Settings({ onNeedsSetup, appearance, onAppearanceChange, appearanceError, onAdminVerified, canvasExpiresAt }: {
   onNeedsSetup: () => void;
   appearance: Appearance;
   onAppearanceChange: (appearance: Appearance) => void;
   appearanceError: string;
   onAdminVerified: (password: string) => void;
+  canvasExpiresAt?: string | null;
 }) {
   const navigate = useNavigate();
   const activeBeta = useBeta();
   const betaStore = useBetaStore(activeBeta.notifications);
   const { signOut, remember, setRemember, session } = useAuth();
+  const { clearHistory: clearDistributionHistory, syncError: distributionSyncError } = useDistributionPreferences();
+  const [savedExpiration, setSavedExpiration] = useState<string | null>(null);
   const [betaDraft, setBetaDraft] = useState<BetaFlags>(() => parseBetaFlags(session?.user.user_metadata?.beta_features));
   const betaDraftRef = useRef(betaDraft);
   const betaTouched = useRef(false);
@@ -99,7 +105,7 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
   const [adminMessage, setAdminMessage] = useState('');
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminStatus, setAdminStatus] = useState<{ is_admin: boolean; can_enroll: boolean } | null>(null);
-  const [shortcutView, setShortcutView] = useState<'game' | 'password-changed' | null>(null);
+  const [shortcutView, setShortcutView] = useState<'password-changed' | null>(null);
 
   function closeShortcut() {
     setShortcutView(null);
@@ -107,11 +113,9 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
 
   useEffect(() => {
     let sequence = '';
-    let gameTimer: number | undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target || target.isContentEditable || target.closest('input[type="password"]') || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
-      window.clearTimeout(gameTimer);
       sequence = (sequence + event.key.toLowerCase()).slice(-8);
       if (sequence.endsWith('game')) {
         sequence = '';
@@ -131,15 +135,9 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
         }).catch((error) => setAdminMessage(error instanceof Error ? error.message : 'Administrator access is unavailable.')).finally(() => setAdminBusy(false));
         return;
       }
-      if (sequence.endsWith('admin')) {
-        gameTimer = window.setTimeout(() => {
-          sequence = '';
-          setShortcutView('game');
-        }, 800);
-      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => { window.removeEventListener('keydown', onKeyDown); window.clearTimeout(gameTimer); };
+    return () => { window.removeEventListener('keydown', onKeyDown); };
   }, []);
 
   async function submitAdminPrompt(event: React.FormEvent) {
@@ -195,7 +193,46 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
     } catch { /* Auth API may not expose list; ignore */ }
     await loadClasses();
   }
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const tokenReplaced = () => { void refresh(); };
+    window.addEventListener('ga-canvas-token-replaced', tokenReplaced);
+    return () => window.removeEventListener('ga-canvas-token-replaced', tokenReplaced);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setSavedExpiration(null);
+    if (session && conn?.base_url && conn?.token_last4) {
+      void readCanvasExpiration(session.user.id, conn.base_url, conn.token_last4).then((date) => {
+        if (active) setSavedExpiration(date);
+      }).catch(() => {
+        if (active) setMsg('Could not load the Canvas reminder from your account.');
+      });
+    }
+    return () => { active = false; };
+  }, [session?.user.id, conn?.base_url, conn?.token_last4]);
+
+  async function setExpirationReminder(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !conn?.base_url || !conn.token_last4) return;
+    const input = String(new FormData(event.currentTarget).get('expiration') ?? '');
+    const expiration = new Date(input);
+    if (input && !(expiration.getTime() > Date.now())) {
+      setMsg('Choose a future expiration date and time from Canvas.');
+      return;
+    }
+    try {
+      const expiresAt = input ? expiration.toISOString() : null;
+      await saveCanvasExpiration(session.user.id, { baseUrl: conn.base_url, last4: conn.token_last4, expiresAt });
+      setSavedExpiration(expiresAt);
+      setMsg(input ? 'Canvas token reminder saved to your account.' : 'Canvas token reminder removed from your account.');
+    } catch { setMsg('Could not sync your Canvas token reminder.'); }
+  }
+
+  const reminderDate = savedExpiration ? new Date(savedExpiration) : null;
+  const reminderInput = reminderDate && Number.isFinite(reminderDate.getTime())
+    ? new Date(reminderDate.getTime() - reminderDate.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '';
 
   async function run(fn: () => Promise<unknown>, label: string) {
     setBusy(true); setMsg(label + '…');
@@ -252,15 +289,15 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
 
   return (
     <main className="settings-page">
-      {shortcutView && <div className="game-overlay" role="dialog" aria-modal="true" aria-label={shortcutView === 'game' ? 'Car Soccer' : 'Password changed'}>
-        <div className={`game-frame${shortcutView === 'password-changed' ? ' game-notice' : ''}`}>
+      {shortcutView && <div className="game-overlay" role="dialog" aria-modal="true" aria-label="Password changed">
+        <div className="game-frame game-notice">
           <div className="game-toolbar">
-            <strong>{shortcutView === 'game' ? 'Car Soccer' : 'Notice'}</strong>
+            <strong>Notice</strong>
             <div>
               <button type="button" className="btn" onClick={closeShortcut}>Close</button>
             </div>
           </div>
-          {shortcutView === 'game' ? <iframe title="Car Soccer game" src={`${import.meta.env.BASE_URL}car-soccer/`} allow="fullscreen; gamepad" allowFullScreen /> : <div className="game-notice-body"><h2>The password has been changed.</h2></div>}
+          <div className="game-notice-body"><h2>The password has been changed.</h2></div>
         </div>
       </div>}
       <div className="page-heading">
@@ -269,6 +306,7 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
       {msg && <p className="settings-message" role="status">{msg}</p>}
 
       <div className="settings-grid">
+        <FileDownloads />
         <Card className="settings-card">
           <div className="settings-card-head">
             <div><span className="settings-kicker">Canvas</span><h2>Connection</h2></div>
@@ -279,6 +317,7 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
               <strong>{conn.base_url}</strong>
               <span>Access token ending in ••••{conn.token_last4}</span>
               <span>Verified {conn.last_verified ? fmtDateTime(conn.last_verified) : '—'}</span>
+              {canvasExpiresAt && <span>Expires {fmtDateTime(canvasExpiresAt)}</span>}
             </div>
           ) : <p className="muted">Connect Canvas to update your classes and grades.</p>}
           <div className="settings-actions">
@@ -286,8 +325,18 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
             <button className="btn" disabled={busy} onClick={onNeedsSetup}>Replace token</button>
           </div>
           <div className="settings-secondary-action">
-            <button className="btn ghost" disabled={busy} onClick={() => run(api.deleteCredential, 'Delete credential')}>Remove Canvas connection</button>
+            <button className="btn ghost" disabled={busy} onClick={() => run(async () => { await api.deleteCredential(); clearDistributionHistory(); }, 'Delete credential')}>Remove Canvas connection</button>
           </div>
+          {conn?.connected && conn.token_last4 && canvasExpiresAt !== null && (!canvasExpiresAt || reminderInput) && (
+            <details className="settings-token-details canvas-expiration-reminder">
+              <summary>Set an expiration reminder on this device</summary>
+              <p className="muted">Copy the date and time from your token’s entry in Canvas under Approved Integrations. Leave the field blank to clear the reminder.</p>
+              <form className="form" onSubmit={setExpirationReminder} key={conn.token_last4}>
+                <label>Canvas token expiration<input type="datetime-local" name="expiration" defaultValue={reminderInput} /></label>
+                <button className="btn" type="submit">Save reminder</button>
+              </form>
+            </details>
+          )}
         </Card>
 
         <Card className="settings-card settings-card-wide">
@@ -330,9 +379,9 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
         </Card>
 
         <Card className="settings-card settings-card-wide" id="beta-features">
-          <div className="settings-card-head"><div><span className="settings-kicker">Optional</span><h2>Beta features</h2></div><span className="status-pill neutral">Off by default</span></div>
-          <p className="muted">Enable only the features you want. Each switch saves to your account across both sites and takes effect on your next reload.</p>
-          <div className="beta-settings-list">{betaFeatures.map((feature) => <label key={feature.id} className="settings-checkbox beta-setting">
+          <div className="settings-card-head"><h2>Beta features</h2></div>
+          <p className="muted">Each switch saves to your account across both sites and takes effect on your next reload.</p>
+          <div className="beta-settings-list">{betaFeatures.filter((feature) => feature.id !== 'planner').map((feature) => <label key={feature.id} className="settings-checkbox beta-setting">
             <input type="checkbox" checked={betaDraft[feature.id]} onChange={(event) => changeBeta(feature.id, event.target.checked)} />
             <span><strong>{feature.name}</strong><small>{feature.description}</small></span>
           </label>)}</div>
@@ -347,6 +396,7 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
             <div><span className="settings-kicker">Your records</span><h2>Data</h2></div>
           </div>
           <p className="muted">Download a copy of your grades and activity.</p>
+          {distributionSyncError && <p className="error" role="status">{distributionSyncError}</p>}
           <div className="settings-actions">
             <button className="btn" disabled={busy} onClick={() => run(async () => {
               const d = await api.exportData();
@@ -358,7 +408,7 @@ export default function Settings({ onNeedsSetup, appearance, onAppearanceChange,
           <div className="settings-danger">
             <strong>Delete grade data</strong>
             <p>This removes your saved grades and Canvas connection.</p>
-            <button className="btn danger" disabled={busy} onClick={() => { if (confirm('Delete ALL grade data and credential?')) run(async () => { await api.deleteAllData(); clearOffline(session?.user.id); }, 'Delete all data'); }}>Delete all grade data</button>
+            <button className="btn danger" disabled={busy} onClick={() => { if (confirm('Delete ALL grade data and credential?')) run(async () => { await api.deleteAllData(); clearOffline(session?.user.id); clearDistributionHistory(); }, 'Delete all data'); }}>Delete all grade data</button>
           </div>
         </Card>
 

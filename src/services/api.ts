@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import type { DistributionResult } from '../../supabase/functions/_shared/providers/canvas-distributions.ts';
 
 // All LMS-touching calls go through Edge Functions with the user's JWT.
 // The raw LMS token NEVER leaves the server; responses contain only masked metadata.
@@ -24,14 +25,24 @@ export const api = {
   saveCredential: (baseUrl: string, token: string) =>
     authedInvoke('lms-connect', { base_url: baseUrl, token }),
   testConnection: () => authedInvoke('lms-test', {}),
+  checkCanvasToken: (): Promise<{ base_url: string; token_last4?: string; expires_at?: string | null }> =>
+    authedInvoke('lms-test', { action: 'health' }),
   deleteCredential: () => authedInvoke('lms-connect', { action: 'delete' }),
   connectionStatus: () => authedInvoke('lms-connect', { action: 'status' }),
   discoverCourses: () => authedInvoke('sync', { mode: 'discover' }),
   setTracked: (courseIds: string[]) => authedInvoke('sync', { mode: 'set-tracked', course_ids: courseIds }),
   // A page-load refresh intentionally updates only grades and assignments.
   // The fuller sync is reserved for the explicit button and the daily job.
-  quickSync: () => authedInvoke('sync', { mode: 'quick' }),
+  quickSync: async () => {
+    const result = await authedInvoke('sync', { mode: 'quick' });
+    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+      console.info('[reload sync timing]', JSON.stringify((result as { timing_ms?: unknown })?.timing_ms));
+    }
+    return result;
+  },
   syncNow: () => authedInvoke('sync', { mode: 'sync' }),
+  gradeDistributions: (courseIds: string[]): Promise<{ courses: DistributionResult[] }> =>
+    authedInvoke('grade-distributions', { course_ids: courseIds }),
   exportData: () => authedInvoke('export-data', {}),
   deleteAllData: () => authedInvoke('delete-data', {}),
   listSessions: () => authedInvoke('user-sessions', { action: 'list' }),

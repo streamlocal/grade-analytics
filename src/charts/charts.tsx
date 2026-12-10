@@ -89,7 +89,7 @@ export interface Series {
   id: string;
   name: string;
   color: string;
-  points: { t: string; score: number | null }[];
+  points: { t: string; score: number | null; boundary?: boolean }[];
 }
 
 export function GpaTrendChart({ points }: { points: { t: string; score: number }[] }) {
@@ -213,7 +213,7 @@ export function MultiLineChart({ series, width = 820, height = 340, onSelect, un
       })}
       {series.map((s) => {
         const points = s.points.filter((p) => p.score != null);
-        return points.map((p, i) => !isVisibleMarker(points, i) ? null : (
+        return points.map((p, i) => p.boundary || !isVisibleMarker(points, i) ? null : (
         <circle key={`${s.id}-${i}`} cx={x(new Date(p.t).getTime())} cy={y(p.score as number)} r="4.5"
           fill={s.color} style={{ cursor: onSelect ? 'pointer' : 'default' }}
           aria-label={`${s.name}: ${(p.score as number).toFixed(2)}${unit} on ${new Date(p.t).toLocaleString()}`}

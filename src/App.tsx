@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './hooks/AuthContext';
 import { supabase } from './services/supabaseClient';
 import { api } from './services/api';
 import { TopBar } from './components/ui';
+import GameLauncher from './components/GameLauncher';
 import Login from './pages/Login';
 import Setup from './pages/Setup';
 import Dashboard from './pages/Dashboard';
@@ -17,7 +18,10 @@ import AdminDashboard from './pages/AdminDashboard';
 import Quizzes from './pages/Quizzes';
 import { BetaContext, defaultBetaFlags, parseBetaFlags } from './beta';
 import { AiProvider, useAi } from './hooks/useAi';
-const Planner = lazy(() => import('./pages/Planner'));
+import { isCanvasTokenRejected, useCanvasToken } from './hooks/useCanvasToken';
+import CanvasTokenDialog from './components/CanvasTokenDialog';
+import { DistributionProvider } from './distributions/useDistributions';
+const Distributions = lazy(() => import('./pages/Distributions'));
 const Briefing = lazy(() => import('./pages/Briefing'));
 const AiChat = lazy(() => import('./pages/AiChat'));
 
@@ -34,15 +38,16 @@ function savedAppearance(): Appearance {
 
 function Shell() {
   const { session, loading } = useAuth();
-  return <AiProvider userId={session?.user.id ?? null}><WorkspaceShell session={session} loading={loading} /></AiProvider>;
+  return <AiProvider userId={session?.user.id ?? null}><WorkspaceShell key={session?.user.id} session={session} loading={loading} /></AiProvider>;
 }
 
 function WorkspaceShell({ session, loading }: { session: ReturnType<typeof useAuth>['session']; loading: boolean }) {
   const ai = useAi();
-  // Do not hold the whole app behind a cold backend check after sign-in.
-  // We still confirm the connection before starting a Canvas sync, and redirect
-  // accounts without one to setup as soon as that check completes.
+  // Start with cached workspace data and let the quick sync itself determine
+  // whether a Canvas credential is available. This avoids a separate backend
+  // round trip before every page-load refresh.
   const [needsSetup, setNeedsSetup] = useState(false);
+  const canvasToken = useCanvasToken(needsSetup ? undefined : session?.user.id);
   const [connectionChecked, setConnectionChecked] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -136,16 +141,7 @@ function WorkspaceShell({ session, loading }: { session: ReturnType<typeof useAu
     setAdminPassword(null);
     setConnectionChecked(false);
     setNeedsSetup(false);
-    void api.connectionStatus().then((status) => {
-      if (active) {
-        setNeedsSetup(!status.connected);
-        setConnectionChecked(true);
-      }
-    }).catch(() => {
-      // A temporary network/auth error is not evidence that the saved Canvas
-      // token is gone. Keep showing saved data instead of demanding a new key.
-      if (active) setSyncError('Could not verify the Canvas connection right now. Showing your saved data; reload to retry.');
-    });
+    setConnectionChecked(true);
     return () => { active = false; };
   }, [session?.user.id]);
 
@@ -165,19 +161,30 @@ function WorkspaceShell({ session, loading }: { session: ReturnType<typeof useAu
     void siteLoadSyncPromise!.then(() => {
       if (active) window.dispatchEvent(new Event('ga-sync-complete'));
     }).catch((error) => {
-      if (active) setSyncError(`Could not update Canvas on this load. Showing the last saved data. ${error instanceof Error ? error.message : ''}`);
+      if (!active) return;
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('No LMS credential saved.')) {
+        setSyncError('');
+        setNeedsSetup(true);
+        return;
+      }
+      setSyncError(`Could not update Canvas on this load. Showing the last saved data. ${message}`);
     }).finally(() => { if (active) setSyncing(false); });
     return () => { active = false; };
   }, [session?.user.id, connectionChecked, needsSetup]);
 
-  async function syncNow() {
+  async function syncNow(quick = false) {
     setSyncing(true);
     try {
-      await api.syncNow();
+      if (quick) await api.quickSync();
+      else await api.syncNow();
       setSyncError('');
       window.dispatchEvent(new Event('ga-sync-complete'));
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Sync failed. Previous data kept.');
+      const message = e instanceof Error ? e.message : 'Sync failed. Previous data kept.';
+      if (isCanvasTokenRejected(e)) canvasToken.checkAgain();
+      if (quick || isCanvasTokenRejected(e)) setSyncError(message);
+      else alert(message);
     } finally { setSyncing(false); }
   }
 
@@ -190,8 +197,8 @@ function WorkspaceShell({ session, loading }: { session: ReturnType<typeof useAu
   }} />;
 
   return (
-    <BetaContext.Provider value={betaFlags}><div className="workspace">
-      <TopBar onSync={syncNow} syncing={syncing} />
+    <BetaContext.Provider value={betaFlags}><DistributionProvider userId={session.user.id}><div className="workspace">
+      <TopBar onSync={() => syncNow()} syncing={syncing} />
       <div className="workspace-main">
         {syncError && <div className="site-sync-error error" role="status">{syncError}</div>}
         <Routes>
@@ -199,19 +206,27 @@ function WorkspaceShell({ session, loading }: { session: ReturnType<typeof useAu
           <Route path="/course/:id" element={<CourseDetail />} />
           <Route path="/history" element={<History />} />
           <Route path="/assignments" element={<Assignments />} />
-          <Route path="/planner" element={betaFlags.planner ? <Suspense fallback={<main><p className="muted">Loading planner…</p></main>}><Planner /></Suspense> : <Navigate to="/settings" replace />} />
+          <Route path="/planner" element={<Navigate to="/distributions" replace />} />
+          <Route path="/distributions" element={<Suspense fallback={<main><p className="muted">Loading distributions…</p></main>}><Distributions /></Suspense>} />
           <Route path="/briefing" element={ai.enabled ? <Suspense fallback={<main><p className="muted">Loading briefing…</p></main>}><Briefing /></Suspense> : ai.loading ? <main><p className="muted">Checking availability…</p></main> : <Navigate to="/" replace />} />
           <Route path="/chat" element={ai.enabled ? <Suspense fallback={<main><p className="muted">Loading chat…</p></main>}><AiChat /></Suspense> : ai.loading ? <main><p className="muted">Checking availability…</p></main> : <Navigate to="/" replace />} />
           <Route path="/quizzes" element={<Quizzes />} />
           <Route path="/what-if" element={<WhatIf />} />
           <Route path="/compare" element={<Compare />} />
-          <Route path="/settings" element={<Settings onNeedsSetup={() => setNeedsSetup(true)} appearance={appearance}
+          <Route path="/settings" element={<Settings onNeedsSetup={() => setNeedsSetup(true)} appearance={appearance} canvasExpiresAt={canvasToken.expiresAt}
             onAppearanceChange={changeAppearance} appearanceError={appearanceError} onAdminVerified={setAdminPassword} />} />
           <Route path="/admin" element={adminPassword ? <AdminDashboard password={adminPassword} onSignOut={() => setAdminPassword(null)} /> : <Navigate to="/settings" replace />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </div>
-    </div></BetaContext.Provider>
+      {canvasToken.notice && <CanvasTokenDialog {...canvasToken.notice} onDismiss={canvasToken.dismiss}
+        onRetry={canvasToken.checkAgain} onReplace={() => {
+          canvasToken.replaced();
+          setSyncError('');
+          window.dispatchEvent(new Event('ga-canvas-token-replaced'));
+          void (siteLoadSyncPromise ?? Promise.resolve()).catch(() => {}).then(() => syncNow(true));
+        }} />}
+    </div></DistributionProvider></BetaContext.Provider>
   );
 }
 
@@ -223,7 +238,7 @@ export default function App() {
   return (
     <AuthProvider>
       <HashRouter>
-        <div className="app"><Shell /></div>
+        <div className="app"><Shell /><GameLauncher /></div>
       </HashRouter>
     </AuthProvider>
   );

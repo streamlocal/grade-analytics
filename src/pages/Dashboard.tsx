@@ -7,9 +7,12 @@ import { Sparkline } from '../charts/charts';
 import { delta, deltaClass, fmtDateTime, fmtPct, letterFor, scoreAt, isSubmitted } from '../utils/format';
 import { overallGpa, qualityPoints, roundedGpaPercent } from '../utils/gpa';
 import type { CourseSnapshot } from '../models/types';
-import { activityLabel, activityTime } from '../utils/activity';
+import { activityLabel, activityTime, visibleActivity } from '../utils/activity';
+import { summarizeChanges } from '../utils/changeSummary';
 import { useBeta } from '../beta';
 import { useLatestChanges } from '../hooks/useLatestChanges';
+import { RankBadge } from '../distributions/components';
+import { useDistributionPreferences, useDistributions } from '../distributions/useDistributions';
 const SyncChanges = lazy(() => import('../components/BetaInsights').then((module) => ({ default: module.SyncChanges })));
 const GradeExplanations = lazy(() => import('../components/BetaInsights').then((module) => ({ default: module.GradeExplanations })));
 const Goals = lazy(() => import('../components/BetaInsights').then((module) => ({ default: module.Goals })));
@@ -50,12 +53,23 @@ export default function Dashboard() {
   const [snapshotRefresh, setSnapshotRefresh] = useState(0);
   const { courses, loading, error, fromCache: coursesFromCache, savedAt: coursesSavedAt } = useCourses();
   const { assignments, loading: assignmentsLoading, error: assignmentsError, fromCache: assignmentsFromCache, savedAt: assignmentsSavedAt } = useAssignments();
-  const latestChanges = useLatestChanges(beta.changes || beta.explanations || beta.notifications);
+  const latestChanges = useLatestChanges(beta.notifications);
   const activity = useActivity();
   const { run: lastSync } = useLastSync();
   const tracked = useMemo(() => courses.filter((c) => c.tracked), [courses]);
+  const { preferences: distributionPreferences } = useDistributionPreferences();
+  const { entries: distributions } = useDistributions(distributionPreferences.badges
+    ? tracked.filter((course) => course.level !== 'Free' && !distributionPreferences.excluded.includes(course.id)).map((course) => course.id)
+    : []);
   const assignmentLinks = useMemo(() => new Map(assignments.map((assignment) => [assignment.id, assignment.html_url])), [assignments]);
   const snaps = useAllSnapshots(tracked.map((c) => c.id), snapshotRefresh);
+  const unseen = useMemo(() => activity.events.filter((event) => visibleActivity(event, now)), [activity.events, now]);
+  const changeSummary = useMemo(() => summarizeChanges(unseen, tracked, assignments), [unseen, tracked, assignments]);
+  const actionable = unseen.filter((event) => event.type === 'ANNOUNCEMENT_POSTED' || changeSummary.important.has(event.id));
+  const feed = actionable.filter((event) => event.type === 'ANNOUNCEMENT_POSTED' ||
+    (!beta.changes && !(beta.explanations && changeSummary.courseGrades.has(event.id))));
+  const markAll = actionable.length > 0 && <button className="btn" type="button" disabled={activity.marking}
+    onClick={() => void activity.markSeen(actionable)}>{activity.marking ? 'Marking as seen…' : 'Mark all as seen'}</button>;
 
   useEffect(() => {
     const reload = () => setSnapshotRefresh((value) => value + 1);
@@ -101,7 +115,8 @@ export default function Dashboard() {
         <Card><div className="stat"><div className="l">Graded assignments</div><div className="v">{assignmentsLoading || assignmentsError ? '—' : graded.length}</div></div></Card>
       </div>
 
-      {beta.changes && <Suspense fallback={null}><SyncChanges {...latestChanges} /></Suspense>}
+      {beta.changes && <Suspense fallback={null}><SyncChanges updates={changeSummary.courses} explain={beta.explanations}
+        loading={activity.loading} error={activity.error} action={markAll} /></Suspense>}
 
       <div className="dashboard-priority">
         {priorityOrder.map((section) => section === 'attention' ? (
@@ -145,6 +160,8 @@ export default function Dashboard() {
           const older = s.filter((point) => new Date(point.created_at).getTime() < cutoff);
           const chartSnaps = [...older.slice(-1), ...s.filter((point) => new Date(point.created_at).getTime() >= cutoff)];
           const miss = missing.filter((a) => a.course_id === c.id).length;
+          const rank = distributionPreferences.badges && c.level !== 'Free' && !distributionPreferences.excluded.includes(c.id)
+            ? distributions[c.id]?.standing?.rank : null;
           return (
             <Card key={c.id} className="course-card">
               <div className="row course-card-top" style={{ justifyContent: 'space-between' }}>
@@ -163,22 +180,29 @@ export default function Dashboard() {
                 })}
               </div>
               {beta.freshness && <div className="beta-freshness"><small>Grade checked {fmtDateTime(c.grade_checked_at)}</small><small>Assignments checked {fmtDateTime(c.assignments_checked_at)}</small>{(c.assignments_check_error || !c.assignments_checked_at || (c.grade_checked_at && Date.now() - new Date(c.assignments_checked_at).getTime() > 24 * 3600_000)) && <strong className="goal-risk">Assignment data may be stale{c.assignments_check_error ? ` — ${c.assignments_check_error}` : ''}</strong>}</div>}
-              {miss > 0 && <span className="course-missing">{miss} missing</span>}
+              {(rank || miss > 0) && <div className="distribution-dashboard-badges">
+                {rank && <RankBadge percentile={rank.percentile} href={`/distributions?course=${c.id}`} />}
+                {miss > 0 && <span className="course-missing">{miss} missing</span>}
+              </div>}
             </Card>
           );
         })}
       </div>
 
-      {beta.explanations && <Suspense fallback={null}><GradeExplanations events={latestChanges.events} courses={tracked} /></Suspense>}
+      {beta.explanations && !beta.changes && <Suspense fallback={null}><GradeExplanations updates={changeSummary.courses}
+        loading={activity.loading} error={activity.error} /></Suspense>}
       {beta.goals && <Suspense fallback={null}><Goals courses={tracked} /></Suspense>}
       {beta.notifications && <Suspense fallback={null}><NotificationDigest events={latestChanges.events} run={latestChanges.run} assignments={assignments} courses={tracked} /></Suspense>}
 
-      <div className="section-heading activity-heading"><div><h2>Activity</h2><p className="muted">Last 24 hours · Unseen announcements stay for up to 7 days</p></div></div>
+      <div className="section-heading activity-heading">
+        <div><h2>{beta.changes ? 'Announcements' : 'Activity'}</h2><p className="muted">{beta.changes ? 'Unseen announcements from the last 7 days' : 'Last 24 hours · Unseen announcements stay for up to 7 days'}</p></div>
+        {!beta.changes && markAll}
+      </div>
       <div className="feed">
         {activity.error && <div className="error" role="alert">{activity.error}</div>}
         {activity.loading && <p className="muted" role="status">Loading activity…</p>}
-        {!activity.loading && activity.events.length === 0 && <Empty title="No new activity" hint="Grade, assignment, and due-date changes appear here after Canvas syncs." />}
-        {activity.events.map((e) => {
+        {!activity.loading && !activity.error && !feed.length && <Empty title={beta.changes ? 'No unread announcements' : 'No new activity'} />}
+        {feed.map((e) => {
           const canvasUrl = e.type === 'ANNOUNCEMENT_POSTED' ? e.new_value?.html_url : e.assignment_id ? assignmentLinks.get(e.assignment_id) : null;
           const safeCanvasUrl = typeof canvasUrl === 'string' && /^https:\/\//.test(canvasUrl) ? canvasUrl : null;
           return (
@@ -189,7 +213,7 @@ export default function Dashboard() {
               {e.message && <p className="muted">{e.message}</p>}
               {safeCanvasUrl && <a href={safeCanvasUrl} target="_blank" rel="noopener noreferrer">Open in Canvas ↗</a>}
             </div>
-            <button type="button" className="feed-seen" aria-label={`Mark as seen: ${e.title}`} title="Mark as seen" onClick={() => void activity.markSeen(e)}>✓</button>
+            <button type="button" className="feed-seen" aria-label={`Mark as seen: ${e.title}`} title="Mark as seen" disabled={activity.marking} onClick={() => void activity.markSeen([e])}>✓</button>
           </div>
           );
         })}

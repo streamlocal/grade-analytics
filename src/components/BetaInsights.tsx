@@ -1,46 +1,58 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Card } from './ui';
 import { supabase } from '../services/supabaseClient';
 import { useAuth } from '../hooks/AuthContext';
 import { useBetaStore } from '../hooks/useBetaStore';
+import { updateActivitySeen } from '../hooks/useData';
 import type { ActivityEvent, Assignment, Course, SyncRun } from '../models/types';
-import { activityLabel } from '../utils/activity';
+import { activityLabel, groupActivity } from '../utils/activity';
 import { fmtDateTime } from '../utils/format';
 import { overallGpa } from '../utils/gpa';
+import { formatGradeMovement, summarizeChanges, type CourseUpdate } from '../utils/changeSummary';
 
-function beforeAfter(event: ActivityEvent) {
-  const value = (record: Record<string, unknown> | null) => {
-    if (!record) return 'None';
-    if ('score' in record) return record.score == null ? 'Ungraded' : String(record.score);
-    if ('dueAt' in record) return record.dueAt ? fmtDateTime(String(record.dueAt)) : 'No due date';
-    if ('missing' in record) return record.missing ? 'Missing' : 'Not missing';
-    return Object.values(record).map(String).join(', ') || 'None';
-  };
-  return `${value(event.old_value)} → ${value(event.new_value)}`;
+function AssignmentUpdates({ rows, related }: {
+  rows: CourseUpdate['assignments'];
+  related?: Set<string>;
+}) {
+  return <ul className="beta-change-list">{rows.map((row) => <li key={row.id}>
+    <strong>{row.name}</strong>
+    <span>{[...row.details, ...(related?.has(row.id) ? ['May have contributed to the course grade'] : [])].join(' · ')}</span>
+  </li>)}</ul>;
 }
 
-export function SyncChanges({ events, run, error }: { events: ActivityEvent[]; run: SyncRun | null; error: string }) {
-  const changes = events.filter((event) => event.type !== 'ANNOUNCEMENT_POSTED');
-  const grades = changes.filter((event) => event.type === 'GRADE_CHANGED').length;
-  const added = changes.filter((event) => event.type === 'ASSIGNMENT_ADDED').length;
-  const moved = changes.filter((event) => event.type === 'DUE_DATE_CHANGED').length;
-  return <Card className="beta-card"><div className="section-heading"><h2>What changed?</h2><span className="muted">Latest sync {fmtDateTime(run?.started_at)}</span></div>
-    {error ? <p className="error">{error}</p> : !changes.length ? <p className="muted">No grade, assignment, or due-date changes in the latest sync.</p> : <>
-      <p className="beta-summary">{[grades && `${grades} course grade ${grades === 1 ? 'change' : 'changes'}`, added && `${added} new ${added === 1 ? 'assignment' : 'assignments'}`, moved && `${moved} due ${moved === 1 ? 'date moved' : 'dates moved'}`].filter(Boolean).join(' · ') || `${changes.length} other changes`}</p>
-      <div className="beta-change-list">{changes.map((event) => <details key={event.id}><summary><span>{activityLabel(event)}</span><strong>{event.title}</strong></summary><p>{event.message}</p><p className="muted">Before → after: {beforeAfter(event)}</p></details>)}</div>
-    </>}
+export function SyncChanges({ updates, explain, loading, error, action }: {
+  updates: CourseUpdate[]; explain: boolean; loading: boolean; error: string | null; action: ReactNode;
+}) {
+  return <Card className="beta-card">
+    <div className="section-heading"><div><h2>What changed?</h2><p className="muted">Unseen updates from the last 24 hours</p></div>{action}</div>
+    {loading ? <p className="muted" role="status">Loading changes…</p> : !updates.length
+      ? <p className="muted">{error ? 'Changes are temporarily unavailable.' : 'You’re caught up on grades and assignments.'}</p>
+      : updates.map((course) => {
+        const related = new Set(explain ? course.related.map((assignment) => assignment.id) : []);
+        const assignments = [...course.assignments].sort((a, b) => Number(related.has(b.id)) - Number(related.has(a.id)));
+        return <section className="beta-explanation" key={course.id}>
+          <div className="beta-change-course"><h3>{course.name}</h3>
+            {course.movement && <strong>{formatGradeMovement(course.movement)}</strong>}
+          </div>
+          {explain && course.movement && !related.size && <p>Canvas reported the grade change. There were no matching assignment scores in those syncs.</p>}
+          <AssignmentUpdates rows={assignments.slice(0, 3)} related={related} />
+          {assignments.length > 3 && <details className="beta-more-changes">
+            <summary>{assignments.length - 3} more assignment updates</summary>
+            <AssignmentUpdates rows={assignments.slice(3)} related={related} />
+          </details>}
+        </section>;
+      })}
   </Card>;
 }
 
-export function GradeExplanations({ events, courses }: { events: ActivityEvent[]; courses: Course[] }) {
-  const courseChanges = events.filter((event) => event.type === 'GRADE_CHANGED');
-  const names = new Map(courses.map((course) => [course.id, course.name]));
-  return <Card className="beta-card"><h2>Grade-change explanations</h2>{courseChanges.length ? courseChanges.map((change) => {
-    const related = events.filter((event) => event.course_id === change.course_id && ['ASSIGNMENT_GRADED', 'ASSIGNMENT_SCORE_CHANGED'].includes(event.type));
-    return <div className="beta-explanation" key={change.id}><strong>{names.get(change.course_id ?? '') ?? change.title}: {beforeAfter(change)}%</strong>
-      {related.length ? <p>Likely cause: {related.map((event) => event.title).join('; ')}. Canvas weighting or other gradebook rules may also affect the result.</p> : <p>Canvas reported a course-grade change, but no matching assignment score change was detected in this sync. Its exact cause is unknown.</p>}
-    </div>;
-  }) : <p className="muted">No course-grade movement in the latest sync.</p>}</Card>;
+export function GradeExplanations({ updates, loading, error }: { updates: CourseUpdate[]; loading: boolean; error: string | null }) {
+  return <Card className="beta-card"><h2>Grade-change explanations</h2>{loading ? <p className="muted" role="status">Loading grade changes…</p>
+    : error && !updates.length ? <p className="muted">Grade changes are temporarily unavailable.</p>
+    : updates.some((course) => course.movement) ? updates.map((course) => course.movement && <section className="beta-explanation" key={course.id}>
+      <div className="beta-change-course"><h3>{course.name}</h3><strong>{formatGradeMovement(course.movement)}</strong></div>
+      {course.related.length ? <><p>Assignment scores changed in the same syncs.</p><AssignmentUpdates rows={course.related} /></>
+        : <p>Canvas reported the grade change. There were no matching assignment scores in those syncs.</p>}
+    </section>) : <p className="muted">No unseen course-grade changes in the last 24 hours.</p>}</Card>;
 }
 
 export function Goals({ courses }: { courses: Course[] }) {
@@ -73,13 +85,16 @@ export function ActivityExplorer({ courses }: { courses: Course[] }) {
   }
   useEffect(() => { void load(); const refresh = () => { void load(); }; window.addEventListener('ga-sync-complete', refresh); window.addEventListener('ga-activity-change', refresh); return () => { window.removeEventListener('ga-sync-complete', refresh); window.removeEventListener('ga-activity-change', refresh); }; }, []);
   const types = [...new Set(events.map((event) => event.type))].sort();
-  const visible = events.filter((event) => (course === 'all' || event.course_id === course) && (kind === 'all' || event.type === kind) && (!onlySeen || Boolean(event.new_value?.acknowledged_at)) && `${event.title} ${event.message}`.toLowerCase().includes(query.toLowerCase()));
+  const groups = groupActivity(events);
+  const visible = groups.map(({ event }) => event).filter((event) => (course === 'all' || event.course_id === course) && (kind === 'all' || event.type === kind) && (!onlySeen || Boolean(event.new_value?.acknowledged_at)) && `${event.title} ${event.message}`.toLowerCase().includes(query.toLowerCase()));
   async function undo(event: ActivityEvent) {
-    const newValue = { ...(event.new_value ?? {}) };
-    delete newValue.acknowledged_at;
-    const { error: updateError } = await supabase.from('activity_events').update({ new_value: newValue }).eq('id', event.id);
-    if (updateError) setError(updateError.message);
-    else { setEvents((current) => current.map((row) => row.id === event.id ? { ...row, new_value: newValue } : row)); window.dispatchEvent(new Event('ga-sync-complete')); }
+    const ids = groups.find((group) => group.event.id === event.id)?.ids ?? [event.id];
+    try {
+      await updateActivitySeen(ids, false);
+      window.dispatchEvent(new Event('ga-activity-change'));
+    } catch {
+      setError('Could not undo the checkmark. Please try again.');
+    }
   }
   return <Card className="beta-card"><h2>Activity controls</h2><p className="muted">Search the saved activity history. Checked-off items remain here; undo restores them to Activity while they are still within its time window.</p>
     <div className="beta-activity-filters"><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search activity" aria-label="Search activity" /><select value={course} onChange={(event) => setCourse(event.target.value)} aria-label="Filter activity by class"><option value="all">All classes</option>{courses.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select><select value={kind} onChange={(event) => setKind(event.target.value)} aria-label="Filter activity by type"><option value="all">All types</option>{types.map((type) => <option key={type} value={type}>{activityLabel({ type } as ActivityEvent)}</option>)}</select><label><input type="checkbox" checked={onlySeen} onChange={(event) => setOnlySeen(event.target.checked)} /> Checked-off only</label></div>
@@ -94,8 +109,12 @@ export function NotificationDigest({ events, run, assignments, courses }: { even
   const store = useBetaStore();
   const [permission, setPermission] = useState(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
   const dueSoon = useMemo(() => assignments.filter((assignment) => assignment.due_at && assignment.score == null && new Date(assignment.due_at).getTime() > Date.now() && new Date(assignment.due_at).getTime() < Date.now() + 24 * 3600_000).length, [assignments]);
-  const gradeCount = events.filter((event) => ['ASSIGNMENT_GRADED', 'ASSIGNMENT_SCORE_CHANGED'].includes(event.type)).length;
-  const movedCount = events.filter((event) => event.type === 'DUE_DATE_CHANGED').length;
+  const distinct = groupActivity(events).map(({ event }) => event);
+  const { important } = summarizeChanges(distinct, courses, assignments);
+  const gradeCount = new Set(distinct.filter((event) => important.has(event.id) &&
+    ['ASSIGNMENT_GRADED', 'ASSIGNMENT_SCORE_CHANGED'].includes(event.type)).map((event) => event.assignment_id ?? event.id)).size;
+  const movedCount = new Set(distinct.filter((event) => important.has(event.id) && event.type === 'DUE_DATE_CHANGED')
+    .map((event) => event.assignment_id ?? event.id)).size;
   const atRisk = courses.some((course) => { const target = store.data.courseGoals[course.id]; return target != null && course.current_score != null && course.current_score < target + 1; });
   useEffect(() => {
     if (!user || !run || permission !== 'granted' || typeof Notification === 'undefined') return;

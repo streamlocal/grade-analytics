@@ -58,10 +58,10 @@ export interface NextAssign extends PrevAssign {
 
 export function detectAssignmentChanges(prev: Map<string, PrevAssign>, next: NextAssign[]): ChangeEvent[] {
   const out: ChangeEvent[] = [];
-  const seen = new Set<string>();
 
+  // Canvas can omit assignments from an otherwise successful response.
+  // Absence alone does not establish that an assignment was deleted.
   for (const n of next) {
-    seen.add(n.key);
     const p = prev.get(n.key);
     if (!p) {
       out.push({
@@ -110,22 +110,14 @@ export function detectAssignmentChanges(prev: Map<string, PrevAssign>, next: Nex
         oldValue: { missing: false }, newValue: { missing: true },
       });
     }
-    if (timeOf(p.dueAt) !== timeOf(n.dueAt) && n.dueAt) {
+    if (timeOf(p.dueAt) !== timeOf(n.dueAt)) {
       out.push({
         type: 'DUE_DATE_CHANGED', courseId: n.courseId, assignmentId: n.id,
         title: `"${n.name}" due date changed`,
-        message: `${n.courseName}: "${n.name}" due date changed to ${new Date(n.dueAt).toLocaleDateString()}.`,
+        message: n.dueAt
+          ? `${n.courseName}: "${n.name}" due date changed to ${new Date(n.dueAt).toLocaleDateString()}.`
+          : `${n.courseName}: "${n.name}" no longer has a due date.`,
         oldValue: { dueAt: p.dueAt }, newValue: { dueAt: n.dueAt },
-      });
-    }
-  }
-  for (const [key, p] of prev) {
-    if (!seen.has(key)) {
-      out.push({
-        type: 'ASSIGNMENT_REMOVED', courseId: null, assignmentId: p.id,
-        title: `Assignment removed: ${p.name}`,
-        message: `"${p.name}" was removed from the LMS. History preserved.`,
-        oldValue: { name: p.name }, newValue: null,
       });
     }
   }

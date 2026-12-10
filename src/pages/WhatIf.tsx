@@ -3,6 +3,9 @@ import { useAssignments, useCourses } from '../hooks/useData';
 import { Card, Empty } from '../components/ui';
 import { fmtPct } from '../utils/format';
 import type { Assignment, Course } from '../models/types';
+import { estimateCourseAt } from '../distributions/model';
+import { RankBadge } from '../distributions/components';
+import { useDistributions } from '../distributions/useDistributions';
 
 interface Hypo { name: string; score: string; points: string; category: string }
 
@@ -58,6 +61,7 @@ export default function WhatIf() {
   const [hypos, setHypos] = useState<Hypo[]>([{ name: 'Upcoming Test', score: '42', points: '50', category: '' }]);
 
   const course = courses.find((c) => c.id === courseId);
+  const { entries: distributions } = useDistributions(course?.tracked && course.level !== 'Free' ? [course.id] : []);
 
   // Real Canvas categories (from assignment groups), falling back to categories
   // observed on stored assignments.
@@ -82,6 +86,9 @@ export default function WhatIf() {
   );
 
   const weighted = (course?.categories ?? []).some((c) => c.weight > 0);
+  const model = distributions[courseId]?.standing;
+  const modeledRank = model?.grade != null && result?.current != null && result.simulated != null
+    ? estimateCourseAt(model, model.grade + result.simulated - result.current).rank : null;
 
   return (
     <main>
@@ -134,6 +141,7 @@ export default function WhatIf() {
           <>
             <p>Current grade: <strong>{result.current == null ? '—' : `${result.current.toFixed(2)}%`}</strong></p>
             <p>Simulated grade: <strong>{result.simulated == null ? '—' : `${result.simulated.toFixed(2)}%`}</strong></p>
+            {modeledRank && <p>Simulated standing <RankBadge percentile={modeledRank.percentile} href={`/distributions?course=${courseId}`} /></p>}
             {result.current != null && result.simulated != null && (
               <p className={Math.abs(result.simulated - result.current) < 0.005 ? 'delta-flat' : result.simulated > result.current ? 'delta-up' : 'delta-down'}>
                 Change: {result.simulated - result.current >= 0 ? '+' : ''}{(result.simulated - result.current).toFixed(2)} points

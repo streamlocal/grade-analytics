@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#102c43"/><stop offset="1" stop-color="#234a60"/></linearGradient><linearGradient id="pad" x2="0" y2="1"><stop stop-color="#466d80"/><stop offset="1" stop-color="#122c42"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h1600v1000H0z"/>
+<g opacity=".25" fill="#b1d7e7"><circle cx="172" cy="204" r="3"/><circle cx="714" cy="120" r="4"/><circle cx="1270" cy="142" r="3"/><circle cx="1440" cy="350" r="4"/></g>
+<g fill="url(#pad)" stroke="#68e9ce" stroke-width="8"><path d="m120 765 290-126 291 126-291 126z"/><path d="m835 576 174-75 174 75-174 75z"/><path d="m1300 449 100-43 100 43-100 43z"/></g>
+<path d="M410 720C670 810 1130 550 955 440S720 410 855 305 1230 280 1370 425" fill="none" stroke="#a9d7e3" stroke-width="4" stroke-dasharray="12 18" opacity=".6"/>
+<g fill="none"><ellipse cx="645" cy="580" rx="113" ry="186" stroke="#68e9ce" stroke-width="20"/><ellipse cx="993" cy="450" rx="76" ry="126" stroke="#71c8ff" stroke-width="14"/><ellipse cx="825" cy="330" rx="53" ry="96" stroke="#c6b5ff" stroke-width="10"/><ellipse cx="1230" cy="310" rx="38" ry="72" stroke="#ffd28c" stroke-width="9"/></g>
+<path d="m415 776 38-21-4 17 51 0-51 18 3 17z" fill="#e9fcff"/>
+<g font-family="Arial,sans-serif" fill="#e9fcff"><text x="96" y="125" font-size="63" font-weight="700">EASY RINGS</text><text x="99" y="180" font-size="30" fill="#99c7d5">A gentle start. A real finish.</text><text x="372" y="846" font-size="30" font-weight="700">CP 01</text><text x="972" y="609" font-size="24" font-weight="700">CP 05</text></g>
+<rect x="99" y="228" width="360" height="66" rx="33" fill="#68e9ce"/><text x="279" y="272" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#122c42">20 LEVELS · TIMED</text>
+</svg>

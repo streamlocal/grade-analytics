@@ -44,3 +44,7 @@ verify_jwt = true
 [functions.planner-events]
 enabled = true
 verify_jwt = true
+
+[functions.grade-distributions]
+enabled = true
+verify_jwt = true

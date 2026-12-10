@@ -3,29 +3,33 @@ import { supabase } from '../services/supabaseClient';
 import type { ActivityEvent, SyncRun } from '../models/types';
 
 export function useLatestChanges(enabled: boolean) {
-  const [events, setEvents] = useState<ActivityEvent[]>([]);
-  const [run, setRun] = useState<SyncRun | null>(null);
-  const [error, setError] = useState('');
+  const [state, setState] = useState<{ events: ActivityEvent[]; run: SyncRun | null; error: string }>({
+    events: [], run: null, error: '',
+  });
   useEffect(() => {
     if (!enabled) return;
-    let active = true;
+    let request = 0;
     async function load() {
+      const current = ++request;
       const latest = await supabase.from('sync_runs').select('*').eq('status', 'complete').order('started_at', { ascending: false }).limit(1).maybeSingle();
-      if (!active) return;
-      if (latest.error || !latest.data) { setError('The latest sync details could not be loaded.'); return; }
+      if (current !== request) return;
+      if (latest.error || !latest.data) {
+        setState({ events: [], run: null, error: latest.error ? 'The latest sync details could not be loaded.' : '' });
+        return;
+      }
       const row = latest.data as SyncRun;
-      setRun(row);
       const query = await supabase.from('activity_events').select('*')
         .gte('created_at', row.started_at)
         .lte('created_at', row.finished_at ?? new Date().toISOString())
+        .in('type', ['ASSIGNMENT_GRADED', 'ASSIGNMENT_SCORE_CHANGED', 'DUE_DATE_CHANGED'])
         .order('created_at', { ascending: false }).limit(300);
-      if (!active) return;
-      if (query.error) setError('Changes from the latest sync could not be loaded.');
-      else { setEvents((query.data ?? []) as ActivityEvent[]); setError(''); }
+      if (current !== request) return;
+      if (query.error) setState({ events: [], run: null, error: 'Changes from the latest sync could not be loaded.' });
+      else setState({ events: (query.data ?? []) as ActivityEvent[], run: row, error: '' });
     }
     void load();
     window.addEventListener('ga-sync-complete', load);
-    return () => { active = false; window.removeEventListener('ga-sync-complete', load); };
+    return () => { request += 1; window.removeEventListener('ga-sync-complete', load); };
   }, [enabled]);
-  return { events, run, error };
+  return state;
 }

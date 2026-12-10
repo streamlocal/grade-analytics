@@ -430,11 +430,16 @@ table.data tbody tr:hover { background: color-mix(in srgb,var(--accent) 4%,var(-
 .beta-card { margin: 22px 0; }
 .beta-card h2 { margin: 0 0 12px; }
 .beta-card .section-heading { margin: 0 0 12px; }
-.beta-summary { color: var(--text); font-weight: 700; }
-.beta-change-list details { border-top: 1px solid var(--border); padding: 11px 0; }
-.beta-change-list summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; }
-.beta-change-list summary span { color: var(--muted); font-size: .8rem; min-width: 105px; }
-.beta-change-list p { margin: 8px 0 2px 117px; }
+.beta-card .section-heading p { margin: 0; }
+.beta-change-course { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.beta-change-course h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+.beta-change-course > strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.beta-change-list { display: grid; gap: 8px; list-style: none; margin: 9px 0 0; padding: 0; }
+.beta-change-list:empty { display: none; }
+.beta-change-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 14px; overflow-wrap: anywhere; }
+.beta-change-list li > span { color: var(--muted); }
+.beta-more-changes { margin-top: 8px; }
+.beta-more-changes summary { cursor: pointer; color: var(--accent); }
 .beta-explanation, .beta-history-row { border-top: 1px solid var(--border); padding: 12px 0; }
 .beta-explanation p { margin: 5px 0 0; color: var(--muted); }
 .beta-freshness { display: grid; gap: 2px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
@@ -492,7 +497,7 @@ table.data tbody tr:hover { background: color-mix(in srgb,var(--accent) 4%,var(-
 .planner-reminder-form label { display: grid; gap: 4px; flex: 1; min-width: 180px; }
 @media (max-width: 1250px) { .planner-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 @media (max-width: 760px) { .beta-settings-list, .beta-notification-list { grid-template-columns: 1fr; } .beta-goal-row { grid-template-columns: 1fr 70px 100px 62px; } .beta-goal-row em { grid-column: 1 / -1; } .planner-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 520px) { .beta-change-list summary { display: grid; gap: 2px; } .beta-change-list p { margin-left: 0; } .beta-impact-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .planner-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .beta-change-list li { grid-template-columns: 1fr; } .beta-impact-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .planner-grid { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) {
   .stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .appearance-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -571,3 +576,29 @@ table.data tbody tr:hover { background: color-mix(in srgb,var(--accent) 4%,var(-
   .assignment-results { flex-wrap: wrap; gap: 5px; padding: 12px 0; }
   .assignment-results .assignment-export { margin-left: auto; }
 }
+
+/* Shared file distribution uses the existing card, button, and theme styles. */
+.admin-files-card { margin: 24px 0; }
+.shared-file-list { display: grid; gap: 12px; }
+.shared-file-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--border, #8884); }
+.shared-file-info { display: grid; gap: 5px; min-width: 0; }
+.shared-file-info strong, .file-modal-name { overflow-wrap: anywhere; }
+.shared-file-info span, .shared-file-info small { opacity: .75; }
+.shared-file-info details { font-size: 12px; }
+.shared-file-info code { display: block; overflow-wrap: anywhere; padding: 8px 0; }
+.shared-file-upload { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.shared-file-upload label { display: grid; gap: 8px; min-width: 0; flex: 1; }
+.shared-file-upload input { max-width: 100%; }
+.file-upload-progress { display: flex; align-items: center; gap: 12px; width: 100%; flex-wrap: wrap; }
+.file-upload-progress progress { flex: 1; min-width: 100px; accent-color: var(--accent, #4f76f6); }
+.file-dialog { margin: auto; color: var(--text, inherit); background: var(--card, #fff); width: min(540px, calc(100vw - 32px)); max-height: 85dvh; overflow: auto; border: 1px solid var(--border, #8884); border-radius: 18px; padding: 24px; }
+.file-dialog::backdrop { background: #07111f99; backdrop-filter: blur(4px); }
+.canvas-renewal { width: min(580px, calc(100vw - 28px)); padding: clamp(18px, 5vw, 30px); }
+.canvas-renewal h2 { margin: 4px 0 8px; }
+.canvas-renewal .canvas-token-guide { margin-top: 20px; padding-top: 18px; }
+.canvas-renewal .auth-dialog-actions { margin-top: 14px; }
+.canvas-expiration-reminder { margin-top: 16px; }
+.file-removal-history { margin-top: 18px; font-size: 13px; }
+@media (max-width: 560px) { .shared-file-row { align-items: start; flex-direction: column; gap: 12px; } .file-dialog { padding: 18px; } }
+
+.file-dialog .section-heading { margin: 0 0 20px; align-items: center; }

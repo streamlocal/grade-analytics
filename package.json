@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/patch-car-soccer-controls.mjs && node scripts/build-car-soccer-relay.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/patch-car-soccer-controls.mjs && node scripts/easy-rings-map.mjs && node scripts/patch-car-soccer-maps.mjs && node scripts/patch-car-soccer-boost.mjs && node scripts/build-car-soccer-relay.mjs && node scripts/build-download-worker.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@noble/hashes": "^1.8.0",
     "@supabase/supabase-js": "^2.45.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -20,6 +22,9 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "drizzle-kit": "^0.31.10",
+    "drizzle-orm": "^0.45.2",
+    "miniflare": "^4.20260730.0",
     "typescript": "^5.5.4",
     "vite": "^5.4.0",
     "vitest": "^2.0.5"

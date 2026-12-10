@@ -324,17 +324,18 @@ async function runSync(admin: ReturnType<typeof adminClient>, userId: string, ru
         }
       }
 
-      const finishAt = new Date().toISOString();
       const [activityResult] = await Promise.all([
         events.length
           ? admin.from('activity_events').insert(events)
           : Promise.resolve({ error: null }),
-        admin.from('lms_credentials').update({ last_verified: finishAt }).eq('user_id', userId),
-        admin.from('sync_runs').update({
-          status: 'complete', stage: 'Complete', finished_at: finishAt,
-        }).eq('id', runId),
+        admin.from('lms_credentials').update({ last_verified: new Date().toISOString() }).eq('user_id', userId),
       ]);
       if (activityResult.error) throw activityResult.error;
+      // Finish after saving activity so the sync window includes every event.
+      const { error: finishError } = await admin.from('sync_runs').update({
+        status: 'complete', stage: 'Complete', finished_at: new Date().toISOString(),
+      }).eq('id', runId);
+      if (finishError) throw finishError;
       EdgeRuntime.waitUntil(refreshAiForUser(admin, userId).catch((error) => console.warn('AI update deferred:', error)));
       return json({
         ok: true, kind: 'quick', courses: trackedLmsCourses.length, events: events.length,

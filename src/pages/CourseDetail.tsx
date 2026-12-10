@@ -7,11 +7,16 @@ import { Card, Empty, Skeleton } from '../components/ui';
 import { HistoryChart } from '../charts/charts';
 import { fmtPct, letterFor, isSubmitted } from '../utils/format';
 import { qualityPoints, roundedGpaPercent, type CourseLevel } from '../utils/gpa';
+import { CourseComparison, RankBadge } from '../distributions/components';
+import { useDistributions } from '../distributions/useDistributions';
 
 export default function CourseDetail() {
   const { id } = useParams();
   const { courses, loading } = useCourses();
   const course = useMemo(() => courses.find((c) => c.id === id), [courses, id]);
+  const { entries: distributions } = useDistributions(course?.tracked && course.level !== 'Free' ? [course.id] : []);
+  const compared = useMemo(() => new Map((course && distributions[course.id]?.standing?.assignments || [])
+    .map((assignment) => [assignment.source.id, assignment])), [course, distributions]);
   const snaps = useSnapshots(id ?? null);
   const { assignments } = useAssignments(id);
   const [range, setRange] = useState<'7D' | '30D' | 'Q' | 'S' | 'ALL'>('30D');
@@ -67,6 +72,7 @@ export default function CourseDetail() {
         <Card><div className="stat"><div className="l">Lowest</div><div className="v">{fmtPct(lo)}</div></div></Card>
         <Card><div className="stat"><div className="l">Missing</div><div className="v">{assignments.filter((a) => a.missing && !a.excused && !isSubmitted(a)).length}</div></div></Card>
       </div>
+      {course.tracked && level !== 'Free' && <CourseComparison id={course.id} />}
       <Card>
         <div className="toolbar">
           {(['7D', '30D', 'Q', 'S', 'ALL'] as const).map((r) => (
@@ -86,16 +92,20 @@ export default function CourseDetail() {
       <h3>Assignments</h3>
       <Card>
         <table className="data">
-          <thead><tr><th>Name</th><th>Due</th><th>Score</th><th>Status</th></tr></thead>
+          <thead><tr><th>Name</th><th>Due</th><th>Score</th><th>Status</th>{compared.size > 0 && <th>Standing</th>}</tr></thead>
           <tbody>
-            {assignments.map((a) => (
+            {assignments.map((a) => {
+              const rank = compared.get(a.lms_assignment_id);
+              return (
               <tr key={a.id}>
                 <td>{a.html_url ? <a href={a.html_url} target="_blank" rel="noreferrer">{a.name}</a> : a.name}</td>
                 <td>{a.due_at ? new Date(a.due_at).toLocaleDateString() : '—'}</td>
                 <td>{a.score == null ? 'Ungraded' : `${a.score}/${a.points_possible}`}</td>
                 <td>{a.excused ? 'Excused' : a.missing && !isSubmitted(a) ? 'Missing' : a.score != null ? 'Graded' : isSubmitted(a) ? 'Submitted' : a.late ? 'Late' : 'Unsubmitted'}</td>
+                {compared.size > 0 && <td>{rank ? <RankBadge percentile={rank.percentile}
+                  href={`/distributions?view=assignments&course=${course.id}&assignment=${rank.source.id}`} /> : '—'}</td>}
               </tr>
-            ))}
+            ); })}
           </tbody>
         </table>
       </Card>

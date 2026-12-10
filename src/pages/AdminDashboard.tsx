@@ -1,3 +1,4 @@
+import FileDownloads from '../components/FileDownloads';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Card, Empty, Skeleton } from '../components/ui';
@@ -116,6 +117,7 @@ export default function AdminDashboard({ password, onSignOut }: { password: stri
         <p className="admin-ai-privacy">Gemini’s free tier may use submitted content to improve Google products. Switching on Global sends relevant school data for other accounts to Gemini after sync.</p>
         {aiMessage && <p className="muted" role="status">{aiMessage}</p>}
       </Card>
+      <FileDownloads password={password} />
       <div className="admin-grid">
         <Card>
           <div className="section-heading"><h2>Accounts</h2><span className="muted">Latest first</span></div>

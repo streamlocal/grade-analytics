@@ -33,6 +33,22 @@ export function collapseUnchangedSnapshots(snapshots: CourseSnapshot[]): CourseS
   return compact.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }
 
+// Call with one course's snapshots. Keep the last known grade at the range
+// boundary even when its unchanged syncs were removed from the compact series.
+// A boundary point draws the line; it is not a newly saved grade marker.
+export function courseHistoryInRange(snapshots: CourseSnapshot[], cutoff?: number): {
+  t: string; score: number | null; boundary?: boolean;
+}[] {
+  const points = collapseUnchangedSnapshots(snapshots)
+    .map((snapshot) => ({ t: snapshot.created_at, score: snapshot.score }));
+  if (cutoff == null) return points;
+  const inRange = points.filter((point) => Date.parse(point.t) >= cutoff);
+  const earlier = points.filter((point) => Date.parse(point.t) < cutoff);
+  const beforeRange = earlier[earlier.length - 1];
+  if (!beforeRange || !inRange.length || Date.parse(inRange[0].t) === cutoff) return inRange;
+  return [{ t: new Date(cutoff).toISOString(), score: beforeRange.score, boundary: true }, ...inRange];
+}
+
 export function collapseUnchangedPoints(points: { t: string; score: number }[]): { t: string; score: number }[] {
   const ordered = [...points].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
   if (ordered.length <= 2) return ordered;

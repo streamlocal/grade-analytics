@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGpaHistory, buildGpaTimeline, collapseUnchangedSnapshots } from './history';
+import { buildGpaHistory, buildGpaTimeline, collapseUnchangedSnapshots, courseHistoryInRange } from './history';
 import type { Course, CourseSnapshot, SyncRun } from '../models/types';
 
 const base = '2026-09-22T12:00:00Z';
@@ -48,5 +48,38 @@ describe('GPA history', () => {
   it('keeps both endpoints for a course whose grade never changed', () => {
     const collapsed = collapseUnchangedSnapshots([snap('a', 1, 95), snap('a', 10, 95), snap('a', 60, 95)]);
     expect(collapsed.map((point) => point.created_at)).toEqual([iso(1), iso(60)]);
+  });
+});
+
+describe('course history ranges', () => {
+  it('keeps an unchanged course as a line when only its latest saved marker is in range', () => {
+    const snapshots = [snap('a', 1, 91), snap('a', 10, 91), snap('a', 60, 91)];
+    expect(courseHistoryInRange(snapshots, Date.parse(iso(30)))).toEqual([
+      { t: iso(30), score: 91, boundary: true }, { t: iso(60), score: 91 },
+    ]);
+  });
+  it('uses the latest earlier grade and retains each change inside the range', () => {
+    const snapshots = [snap('a', 1, 80), snap('a', 10, 91), snap('a', 20, 91),
+      snap('a', 40, 94), snap('a', 50, 92), snap('a', 60, 92)];
+    expect(courseHistoryInRange(snapshots.reverse(), Date.parse(iso(30)))).toEqual([
+      { t: iso(30), score: 91, boundary: true }, { t: iso(40), score: 94 },
+      { t: iso(50), score: 92 }, { t: iso(60), score: 92 },
+    ]);
+  });
+  it('does not invent earlier history for a newly recorded course or duplicate the boundary', () => {
+    const snapshots = [snap('a', 40, 91), snap('a', 60, 92)];
+    expect(courseHistoryInRange(snapshots, Date.parse(iso(30)))).toEqual([
+      { t: iso(40), score: 91 }, { t: iso(60), score: 92 },
+    ]);
+    expect(courseHistoryInRange([snap('a', 1, 80), ...snapshots], Date.parse(iso(40))))
+      .toEqual([{ t: iso(40), score: 91 }, { t: iso(60), score: 92 }]);
+  });
+  it('preserves the all-time series and handles a range with no saved grades', () => {
+    const snapshots = [snap('a', 1, 91), snap('a', 10, 91), snap('a', 60, 92)];
+    expect(courseHistoryInRange(snapshots)).toEqual([
+      { t: iso(1), score: 91 }, { t: iso(60), score: 92 },
+    ]);
+    expect(courseHistoryInRange([], Date.parse(iso(30)))).toEqual([]);
+    expect(courseHistoryInRange(snapshots, Date.parse(iso(70)))).toEqual([]);
   });
 });
