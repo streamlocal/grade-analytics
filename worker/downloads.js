@@ -275,24 +275,43 @@ export function createDownloadHandler(config, fetcher = fetch) {
         const result = await cleanup(env, now);
         return json(result, result.failed ? 503 : 200);
       }
-      const downloadMatch = path.match(/^\/api\/downloads\/([0-9a-f-]{36})\/download$/);
+      const downloadMatch = path.match(/^\/api\/downloads\/([0-9a-f-]{36})\/(download|part)$/);
+      const partial = downloadMatch?.[2] === 'part';
       let formToken;
-      if (downloadMatch && req.method === 'POST' && req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) {
+      if (downloadMatch && !partial && req.method === 'POST' && req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) {
         if (!req.headers.has('Content-Length') || Number(req.headers.get('Content-Length')) > 10_000) fail(413, 'Invalid download request.');
         formToken = new URLSearchParams(await req.text()).get('access_token');
       }
       const user = await authenticate(req, config, fetcher, formToken);
       const isMultipart = path === '/api/downloads/uploads' || path.startsWith('/api/downloads/uploads/');
-      await rate(env.DB, `requests${isMultipart ? "-multipart" : ""}:${user.id}`, now, isMultipart ? 240 : 120);
+      if (partial) await rate(env.DB, `download-parts:${user.id}`, now, 360);
+      else await rate(env.DB, `requests${isMultipart ? "-multipart" : ""}:${user.id}`, now, isMultipart ? 240 : 120);
       if (downloadMatch) {
-        if (req.method !== 'POST') fail(405, 'Confirm this download in Settings.');
+        if (req.method !== (partial ? 'GET' : 'POST')) fail(405, 'Confirm this download in Settings.');
         const row = await first(env.DB, "SELECT * FROM downloads WHERE id=? AND state='ready' AND expires_at>?", downloadMatch[1], Date.now());
         if (!row) fail(410, 'This file has expired or was removed. Refresh the download list.');
-        const object = await env.BUCKET.get(row.object_key);
+        let range;
+        if (partial) {
+          const match = /^bytes=(\d+)-(\d+)$/.exec(req.headers.get('Range') || '');
+          const start = Number(match?.[1]), end = Number(match?.[2]);
+          if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+              start > end || end >= row.size || end - start >= PART_SIZE) {
+            return new Response(null, { status: 416, headers: { ...NO_CACHE, 'Content-Range': `bytes */${row.size}` } });
+          }
+          range = { offset: start, length: end - start + 1 };
+        }
+        const object = await env.BUCKET.get(row.object_key, range ? { range } : undefined);
         if (!object || object.size !== row.size) fail(410, 'This file is no longer available.');
         // Recheck after storage I/O to reject expiry/deletion racing a request before any bytes are sent.
         const available = await first(env.DB, "SELECT id FROM downloads WHERE id=? AND state='ready' AND expires_at>?", row.id, Date.now());
         if (!available) { await object.body.cancel(); fail(410, 'This file has expired or was removed.'); }
+        if (range) {
+          return new Response(object.body, { status: 206, headers: {
+            ...NO_CACHE, 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes',
+            'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${row.size}`,
+            'Content-Length': String(range.length), 'X-File-SHA256': row.sha256,
+          } });
+        }
         return new Response(object.body, { headers: { ...NO_CACHE, 'Content-Type': 'application/octet-stream', 'Content-Length': String(row.size), 'Content-Disposition': disposition(row.filename), 'X-File-SHA256': row.sha256 } });
       }
       const isAdmin = isMultipart || path === '/api/downloads/admin' || path === '/api/downloads/upload' || req.method === 'DELETE';

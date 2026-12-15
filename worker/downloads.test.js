@@ -87,6 +87,27 @@ describe('binary downloads on real local D1/R2 bindings', () => {
     expect(await bucket.get(`downloads/${file.id}`)).toBe(null);
     expect(await db.prepare('SELECT id FROM downloads WHERE id=?').bind(file.id).first()).toBe(null);
   });
+  it('serves only authorized, valid slices and rechecks expiry on resume', async () => {
+    const bytes = randomBytes(65539);
+    const { file } = await (await send(bytes, 'sample.mp4')).json();
+    const part = (Range, token = 'regular') => call(`/${file.id}/part`, { token, password: null, headers: { Range } });
+    expect((await part('bytes=0-10', null)).status).toBe(401);
+    for (const range of ['bytes=6-2', 'bytes=0-65539', 'bytes=0-1,3-4', 'bytes=-2', 'bytes=0-']) {
+      expect((await part(range)).status).toBe(416);
+    }
+    const first = await part('bytes=0-65535');
+    expect(first.status).toBe(206);
+    expect(first.headers.get('Content-Range')).toBe('bytes 0-65535/65539');
+    expect(first.headers.get('X-File-SHA256')).toBe(hash(bytes));
+    const last = await part('bytes=65536-65538');
+    expect(last.headers.get('Content-Length')).toBe('3');
+    const rebuilt = Buffer.concat([Buffer.from(await first.arrayBuffer()), Buffer.from(await last.arrayBuffer())]);
+    expect(hash(rebuilt)).toBe(hash(bytes));
+    await db.prepare('UPDATE downloads SET expires_at=? WHERE id=?').bind(Date.now() - 1, file.id).run();
+    expect((await part('bytes=0-1')).status).toBe(410);
+    await call(`/${file.id}`, { method: 'DELETE' });
+    expect((await part('bytes=0-1')).status).toBe(410);
+  });
   it('accepts the normal browser attachment POST without putting session tokens in URLs', async () => {
     const { file } = await (await send(Buffer.from('original'), 'browser.txt')).json();
     const body = new URLSearchParams({ access_token: 'regular' }).toString();

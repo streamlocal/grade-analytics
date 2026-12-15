@@ -1,0 +1,19 @@
+.dl-options { display: grid; gap: 12px; margin-top: 20px; }
+.dl-options button {
+  display: flex; align-items: flex-start; text-align: left; gap: 14px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 14px; color: var(--text); background: var(--card);
+}
+.dl-options button:last-child { border-color: var(--accent); background: var(--accent-soft); }
+.dl-options button:is(:hover,:focus-visible) { box-shadow: 0 0 0 2px var(--accent); }
+.dl-options svg { width: 24px; flex: 0 0 24px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.dl-options strong { font-size: 1rem; }
+.dl-options small { display: block; color: var(--muted); margin-top: 4px; font-size: .9rem; line-height: 1.45; }
+.dl-preparation { font-variant-numeric: tabular-nums; margin-top: 22px; }
+.dl-status, .dl-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.dl-status strong:last-child { color: var(--accent); font-size: 1.1rem; }
+.dl-preparation progress { appearance: none; display: block; width: 100%; height: 10px; margin: 10px 0; background: var(--border); border: none; border-radius: 12px; overflow: hidden; }
+.dl-preparation progress::-webkit-progress-bar { background: var(--border); }
+.dl-preparation progress::-webkit-progress-value { background: var(--accent); border-radius: 12px; }
+.dl-preparation progress::-moz-progress-bar { background: var(--accent); border-radius: 12px; }
+.dl-actions { justify-content: flex-end; margin-top: 16px; }
+.dl-actions .btn { min-height: 44px; }

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import DownloadOptions from './DownloadOptions';
+import { currentUser, savedProgress } from '../services/prepared';
 import { Card } from './ui';
 import { deleteFile, fileSize, listFiles, startDownload, uploadFile, type FileList, type SharedFile } from '../services/downloads';
 import { fmtDateTime } from '../utils/format';
@@ -45,12 +47,23 @@ function HostedFileDownloads({ password }: { password?: string }) {
   const controller = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const admin = Boolean(password);
+  const [saved, setSaved] = useState<Record<string, number>>({});
+  async function restore(result: FileList) {
+    if (admin) return;
+    try { setSaved(await savedProgress(await currentUser(), result.files, result.server_now)); }
+    catch { setSaved({}); } // Standard download is still available without browser storage.
+  }
+  function closeDownload() {
+    if (busy) return;
+    setSelected(null); setError('');
+    if (data) void restore(data);
+  }
 
   async function reload() {
     try {
       const result = await listFiles(password);
       clockOffset.current = result.server_now - Date.now(); setNow(result.server_now);
-      setData(result); setLoadError('');
+      setData(result); setLoadError(''); void restore(result);
     } catch (reason) { setLoadError(reason instanceof Error ? reason.message : 'Could not load files.'); }
     finally { setLoading(false); }
   }
@@ -100,7 +113,7 @@ function HostedFileDownloads({ password }: { password?: string }) {
   const rows = <div className="shared-file-list">{visible.length ? visible.map(row => <div className="shared-file-row" key={row.id}>
     <div className="shared-file-info"><strong>{row.filename}</strong><span>{fileSize(row.size)} · {remaining(row, now)}</span>
       {admin && <><small>Uploaded {row.uploaded_at ? fmtDateTime(new Date(row.uploaded_at).toISOString()) : 'Pending'} · Expires {row.expires_at ? fmtDateTime(new Date(row.expires_at).toISOString()) : 'After upload completes'}</small><details><summary>SHA-256</summary><code>{row.sha256}</code></details></>}
-    </div><button type="button" className={`btn ${admin ? 'danger' : 'primary'}`} disabled={busy} onClick={() => setSelected(row)}>{admin ? row.state === 'deleting' ? 'Retry removal' : 'Delete' : 'Download'}</button>
+    </div><button type="button" className={`btn ${admin ? 'danger' : 'primary'}`} disabled={busy} onClick={() => { setError(''); setMessage(''); setSelected(row); }}>{admin ? row.state === 'deleting' ? 'Retry removal' : 'Delete' : saved[row.id] ? 'Resume · ' + Math.min(99, Math.floor(100 * saved[row.id] / row.size)) + '%' : 'Download'}</button>
   </div>) : <p className="muted">{loading ? 'Loading available files…' : 'No files are available right now.'}</p>}</div>;
   return <>
     <Card className={admin ? 'admin-files-card' : 'settings-card settings-card-wide'}>
@@ -118,12 +131,14 @@ function HostedFileDownloads({ password }: { password?: string }) {
       {admin && Boolean(data?.events.length) && <details className="file-removal-history"><summary>Recent removals</summary>{data?.events.map((event, i) => <p key={`${event.removed_at}-${i}`}><strong>{event.filename}</strong> · {event.reason === 'expired' ? 'Expired and removed' : event.reason === 'interrupted' ? 'Incomplete upload removed' : 'Deleted by administrator'} · {fmtDateTime(new Date(event.removed_at).toISOString())}</p>)}</details>}
     </Card>
     {browse && !selected && <Modal title="Available downloads" close={() => setBrowse(false)}><p className="muted">Choose a file to download the original.</p>{(error || loadError) && <p className="error" role="alert">{error || loadError}</p>}{rows}</Modal>}
-    {selected && <Modal title={admin ? 'Delete file?' : 'Download file'} close={() => { if (!busy) setSelected(null); }}>
-      <p className="file-modal-name"><strong>{selected.filename}</strong><br />{fileSize(selected.size)}</p>
-      <p className="muted">{admin ? 'This immediately stops new downloads and permanently removes the stored file.' : 'You will receive the original file, unchanged. Your browser controls whether it asks where to save it.'}</p>
-      {!admin && <p className="muted">{remaining(selected, now)}</p>}
+    {selected && <Modal title={admin ? 'Delete file?' : 'Download file'} close={closeDownload}>
+      <p className="file-modal-name"><strong>{selected.filename}</strong><br />{fileSize(selected.size)}{!admin && ' · ' + remaining(selected, now)}</p>
       {(error || loadError) && <p className="error" role="alert">{error || loadError}</p>}
-      <div className="auth-dialog-actions"><button type="button" className={`btn ${admin ? 'danger' : 'primary'}`} disabled={busy || !admin && (selected.expires_at || 0) <= now} onClick={() => void (admin ? remove(selected) : download())}>{busy ? 'Please wait…' : admin ? 'Delete file' : 'Download Now'}</button><button type="button" className="btn" disabled={busy} onClick={() => setSelected(null)}>Cancel</button></div>
+      {admin ? <>
+        <p className="muted">This immediately stops new downloads and permanently removes the stored file.</p>
+        <div className="auth-dialog-actions"><button type="button" className="btn danger" disabled={busy} onClick={() => void remove(selected)}>{busy ? 'Please wait…' : 'Delete file'}</button><button type="button" className="btn" disabled={busy} onClick={closeDownload}>Cancel</button></div>
+      </> : <DownloadOptions key={selected.id} file={selected} busy={busy} standard={() => void download()}
+        initialBytes={saved[selected.id] || 0} close={closeDownload} unavailable={!visible.some(row => row.id === selected.id)} />}
     </Modal>}
   </>;
 }
